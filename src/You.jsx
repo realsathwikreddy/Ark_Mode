@@ -1,5 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
 import * as S from './store.js';
+import { AccountCard } from './Account.jsx';
 import * as E from './engine.js';
 import { Switch, fmtDate, fmtGold, DAY_LETTERS } from './ui.jsx';
 import { askNotificationPermission, shareBackup, isNative, haptic } from './native.js';
@@ -15,12 +16,13 @@ import { MODELS } from './claude.js';
 import { hasBrain, brainLabel, testBrain } from './brain.js';
 import { WEB_VERSION, NATIVE_VERSION, checkForUpdate, applyNow, openLink } from './updates.js';
 
-export function YouScreen({ state }) {
+export function YouScreen({ state, go }) {
   const today = S.today();
   const st = state.settings;
   const daysLeft = st.examDate ? E.daysBetween(today, st.examDate) : null;
   return (
     <>
+      <AccountCard state={state} go={go} />
       <div class="section">
         <div class="card">
           <div class="spread" style="align-items:flex-end">

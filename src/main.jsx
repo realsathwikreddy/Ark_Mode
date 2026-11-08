@@ -4,6 +4,7 @@ import { App as CapApp } from '@capacitor/app';
 import './styles.css';
 import './themes.css';
 import './motion.css';
+import './social.css';
 import * as S from './store.js';
 import * as E from './engine.js';
 import { Icon } from './ui.jsx';
@@ -26,7 +27,15 @@ import { RadarScreen } from './Radar.jsx';
 import { appReady, checkForUpdate, applyNow, openLink } from './updates.js';
 import { Rain } from './rain.jsx';
 import { ArkSheet } from './Ark.jsx';
+import * as C from './cloud.js';
+import { FriendsScreen } from './Friends.jsx';
+import { ChoiceSheet, NewPasswordSheet } from './Account.jsx';
 
+// Extra places that sit in the sidebar on a big screen (on the phone they open from Home and You).
+const DESK_EXTRA = [
+  { key: 'friends', name: 'Friends', icon: 'friends' },
+  { key: 'radar', name: 'Radar', icon: 'radar' },
+];
 const SCREENS = [
   { key: 'home', name: 'Home', icon: 'home' },
   { key: 'tasks', name: 'Tasks', icon: 'tasks' },
@@ -122,7 +131,7 @@ function App() {
 
   const setScreen = (key) => {
     const ni = SCREENS.findIndex((s) => s.key === key);
-    if (ni === idx) return;
+    if (key === screen) return;
     setDir(ni > idx ? 1 : -1);
     sfx.whoosh();
     setScreenRaw(key);
@@ -178,7 +187,8 @@ function App() {
   useEffect(() => { applyTheme(state.settings.theme); }, [state.settings.theme]);
 
   useEffect(() => {
-    S.checkDay();
+    // Sync first, then run the day change, so two devices don't both apply the same night's damage.
+    C.initCloud().finally(() => S.checkDay());
     const t = setInterval(S.checkDay, 60000);
     // How long we were really away. Reset on return so an old timestamp can never lock the app
     // (the WebView and Android don't always report leaving and coming back in pairs).
@@ -190,14 +200,15 @@ function App() {
     };
     const left = () => { if (!awayAt.current) awayAt.current = Date.now(); };
     const onVis = () => {
-      if (document.visibilityState === 'visible') { cameBack(); S.checkDay(); }
+      if (document.visibilityState === 'visible') { cameBack(); C.syncNow().finally(() => S.checkDay()); C.loadFriends(); }
       else left();
     };
     document.addEventListener('visibilitychange', onVis);
     const subs = [];
     const openUrl = (url) => {
       if (!url) return;
-      if (url.includes('//ark')) S.requestArk(true);
+      if (url.startsWith('arkmode://auth')) C.handleAuthUrl(url);
+      else if (url.includes('//ark')) S.requestArk(true);
       else if (url.includes('add')) { go('tasks', 'todo'); S.requestQuickAdd(); }
       else if (url.includes('radar')) go('radar');
       else if (url.includes('update')) go('you');
@@ -218,7 +229,7 @@ function App() {
       CapApp.addListener('appStateChange', ({ isActive }) => {
         if (isActive) {
           const away = cameBack();
-          S.checkDay();
+          C.syncNow().finally(() => S.checkDay());
           if (away > 10 * 60000) online();
           S.startFeedWorker().then((n) => { if (n > 0) S.toast(`${n} new on Radar`, 'info'); });
         }
@@ -281,14 +292,21 @@ function App() {
         {screen === 'study' && <StudyScreen state={state} sub={studyTab} setSub={setStudyTab} />}
         {screen === 'tests' && <TestsScreen state={state} />}
         {screen === 'store' && <ShopScreen state={state} />}
-        {screen === 'you' && <YouScreen state={state} />}
+        {screen === 'you' && <YouScreen state={state} go={go} />}
         {screen === 'radar' && <RadarScreen state={state} />}
+        {screen === 'friends' && <FriendsScreen state={state} />}
       </main>
       </div>
       <nav class="nav" style={`--i:${idx};--n:${SCREENS.length}`}>
         {idx >= 0 && <span class="nav-ind" key={idx} />}
+        <div class="nav-brand desk-only">ARK MODE</div>
         {SCREENS.map((s) => (
           <button key={s.key} class={screen === s.key ? 'on' : ''} aria-current={screen === s.key ? 'page' : undefined} onClick={() => setScreen(s.key)}>
+            <Icon name={s.icon} />{s.name}
+          </button>
+        ))}
+        {DESK_EXTRA.map((s) => (
+          <button key={s.key} class={`desk-only ${screen === s.key ? 'on' : ''}`} onClick={() => go(s.key)}>
             <Icon name={s.icon} />{s.name}
           </button>
         ))}
@@ -297,9 +315,12 @@ function App() {
       <div class="toasts" aria-live="polite">{state.toasts.map((t) => <div key={t.id} class={`toast ${t.tone}`}>{t.tone === 'ach' && <i class="ach-hex" />}{t.text}</div>)}</div>
       {state.checkin && <Checkin state={state} />}
       {state.arkOpen && <ArkSheet key={state.arkOpen.at} state={state} go={go} autoListen={state.arkOpen.listen} onClose={S.closeArk} />}
+      <ChoiceSheet state={state} />
+      <NewPasswordSheet state={state} />
       <Moments state={state} />
     </>
   );
 }
 
+if (!isNative && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 S.loadState().then((st) => { applyTheme(st.settings.theme); render(<App />, document.getElementById('app')); });

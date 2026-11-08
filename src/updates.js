@@ -24,6 +24,7 @@ export async function fetchJson(name) {
 let busy = false;
 // Returns { kind: 'none' | 'web-ready' | 'apk', ... }
 export async function checkForUpdate() {
+  if (!isNative) return { kind: 'none' }; // the website updates itself
   if (busy) return { kind: 'busy' };
   busy = true;
   try {

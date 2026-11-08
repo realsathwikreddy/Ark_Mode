@@ -16,7 +16,7 @@ import { parseOffline, bestMatch, localIso, whenWords, dateKey } from './arkpars
 import { scheduleFocusEnd, scheduleArkReminders } from './native.js';
 
 const KEY = 'arkmode-state-v1';
-const UI_KEYS = ['toasts', 'queue', 'bossFx', 'checkin', 'undo', 'locked', 'screenToday', 'quickAdd', 'fx', 'update', 'arkOpen'];
+const UI_KEYS = ['toasts', 'queue', 'bossFx', 'checkin', 'undo', 'locked', 'screenToday', 'quickAdd', 'fx', 'update', 'arkOpen', 'cloud'];
 let state = null;
 const listeners = new Set();
 let saveTimer = null;
@@ -142,8 +142,33 @@ export function setState(updater, { save = true } = {}) {
   if (save) next = checkAchievements(next);
   state = next;
   listeners.forEach((l) => l(state));
-  if (save) persist();
+  if (save) { persist(); if (onSaved) onSaved(); }
 }
+
+// ---------- sync hooks (cloud.js) ----------
+let onSaved = null;
+export function onLocalSave(fn) { onSaved = fn; }
+// Things that belong to this device only: AI keys, PIN, screen-time limits, sound and voice.
+const DEVICE_SETTINGS = ['lock', 'claude', 'gemini', 'screen', 'arkVoiceName', 'arkVoice', 'lens', 'sound', 'haptics'];
+const DEVICE_TOP = ['radar', 'locked'];
+export function exportDoc(s = state) {
+  const doc = { ...s };
+  [...UI_KEYS, ...DEVICE_TOP].forEach((k) => delete doc[k]);
+  doc.settings = { ...s.settings };
+  DEVICE_SETTINGS.forEach((k) => delete doc.settings[k]);
+  return JSON.parse(JSON.stringify(doc));
+}
+export function applyDoc(doc) {
+  const keep = {};
+  [...UI_KEYS, ...DEVICE_TOP].forEach((k) => { if (k in state) keep[k] = state[k]; });
+  const mine = Object.fromEntries(DEVICE_SETTINGS.filter((k) => k in state.settings).map((k) => [k, state.settings[k]]));
+  const next = migrate({ ...doc, settings: { ...(doc.settings || {}), ...mine }, radar: state.radar });
+  state = { ...next, ...keep };
+  setSoundEnabled(state.settings.sound);
+  listeners.forEach((l) => l(state));
+  persist();
+}
+export function setCloud(patch) { setState((s) => ({ ...s, cloud: { ...(s.cloud || {}), ...patch } }), { save: false }); }
 
 export function useStore() {
   const [, force] = useState(0);

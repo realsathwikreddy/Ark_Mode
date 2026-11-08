@@ -8,6 +8,7 @@ import { paperTotal } from './Tests.jsx';
 import { SUBJECTS } from './seed.js';
 import { openLink } from './updates.js';
 import { ArkOrb } from './Ark.jsx';
+import { SquadCard } from './Friends.jsx';
 
 const greet = (h) => (h < 5 ? 'Late night' : h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : h < 21 ? 'Evening' : 'Night');
 
@@ -116,6 +117,7 @@ export function HomeScreen({ state, go }) {
         </button>
       )}
 
+      <SquadCard state={state} go={go} />
       <RadarCard state={state} go={go} />
 
       <div class="quick">
