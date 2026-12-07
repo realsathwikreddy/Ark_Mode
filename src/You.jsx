@@ -1,5 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
 import * as S from './store.js';
+import { labelForN } from './seed.js';
 import { AccountCard } from './Account.jsx';
 import * as E from './engine.js';
 import { Switch, fmtDate, fmtGold, DAY_LETTERS } from './ui.jsx';
@@ -146,7 +147,7 @@ function Trophies({ state }) {
         {list.map((b) => (
           <div key={b.n} class="bl">
             <span style="width:40px;height:40px;flex:none;display:grid;place-items:center"><BossArt n={b.n} class={b.result === 'defeated' ? '' : 'dim'} /></span>
-            <span class="grow"><div>{b.name}</div><div class="small muted">PT-{b.n}, {b.result === 'defeated' ? `defeated ${fmtDate(b.day)}` : 'escaped'}</div></span>
+            <span class="grow"><div>{b.name}</div><div class="small muted">{labelForN(b.n)}, {b.result === 'defeated' ? `defeated ${fmtDate(b.day)}` : 'escaped'}</div></span>
           </div>
         ))}
       </div>

@@ -124,13 +124,16 @@ export function parseOffline(input, ctx) {
   // potion
   if (/\b(drink|use|buy|take)\b.*\bpotion\b/.test(low)) return { say: 'Drinking a health potion.', actions: [{ do: 'potion' }] };
 
-  // marks: "PT 14 mains maths 72 physics 58 chemistry 66"
-  m = low.match(/\bpt[am]?[\s-]*(\d{1,2})\b/);
+  // marks: "GTM 3 maths 72 physics 58 chemistry 66", "RPTM-2 …", "PT 14 mains …"
+  m = low.match(/\b(gtm|rptm|r\s?ptm|ptm|pta|pt)[\s-]*(\d{1,2})\b/);
   if (m && /(math|phys|chem)/.test(low) && /\d{1,3}\D+\d{1,3}/.test(low)) {
-    const kind = /\b(adv|advanced|pta)/.test(low) ? 'adv' : 'mains';
+    const pre = m[1].replace(/\s/g, '');
+    const kind = pre === 'pta' || (pre === 'pt' && /\b(adv|advanced)\b/.test(low)) ? 'adv' : 'mains';
+    const name = pre === 'gtm' ? 'GTM' : pre === 'rptm' ? 'RPTM' : kind === 'adv' ? 'PTA' : 'PTM';
     const grab = (re) => { const x = low.match(re); return x ? Number(x[1]) : null; };
-    const a = { do: 'marks', pt: Number(m[1]), kind, m: grab(/maths?\D{0,4}(-?\d{1,3})/), p: grab(/phys(?:ics)?\D{0,4}(-?\d{1,3})/), c: grab(/chem(?:istry)?\D{0,4}(-?\d{1,3})/) };
-    return { say: `Logged PT-${a.pt} ${kind === 'adv' ? 'Advanced' : 'Mains'} marks.`, actions: [a] };
+    const paper = `${name}-${Number(m[2])}`;
+    const a = { do: 'marks', paper, m: grab(/maths?\D{0,4}(-?\d{1,3})/), p: grab(/phys(?:ics)?\D{0,4}(-?\d{1,3})/), c: grab(/chem(?:istry)?\D{0,4}(-?\d{1,3})/) };
+    return { say: `Logged ${paper} marks.`, actions: [a] };
   }
 
   // add tasks

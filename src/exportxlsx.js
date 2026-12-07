@@ -11,12 +11,12 @@ export function buildWorkbook(state) {
   state.pts.forEach((pt) => pt.papers.forEach((p) => {
     const t = paperTotal(p);
     papers.push({
-      PT: `PT-${pt.n}`, Paper: p.name, Model: p.kind === 'mains' ? 'Mains' : 'Advanced', Date: p.date,
+      PT: pt.label || `PT-${pt.n}`, Paper: p.name, Model: p.kind === 'mains' ? 'Mains' : 'Advanced', Date: p.date,
       Maths: p.scores.m, 'Maths max': p.max.m, Physics: p.scores.p, 'Physics max': p.max.p, Chemistry: p.scores.c, 'Chemistry max': p.max.c,
       Total: t ? t.score : null, 'Total max': t ? t.max : null, Percent: t?.pct != null ? Math.round(t.pct * 10) / 10 : null,
       Rank: p.rank || '', Note: p.note || '',
     });
-    p.mistakes.forEach((m) => mistakes.push({ PT: `PT-${pt.n}`, Paper: p.name, Date: p.date, Subject: SUBJ[m.subj], Chapter: m.chapter, Type: TYPES[m.type] || m.type, 'Marks lost': m.marks, Note: m.note || '' }));
+    p.mistakes.forEach((m) => mistakes.push({ PT: pt.label || `PT-${pt.n}`, Paper: p.name, Date: p.date, Subject: SUBJ[m.subj], Chapter: m.chapter, Type: TYPES[m.type] || m.type, 'Marks lost': m.marks, Note: m.note || '' }));
   }));
   const wb = XLSX.utils.book_new();
   const ws1 = XLSX.utils.json_to_sheet(papers);

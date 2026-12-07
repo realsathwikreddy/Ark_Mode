@@ -25,8 +25,10 @@ assert.equal(P('stop the timer').actions[0].do, 'stop_focus');
 assert.equal(P('drink a potion').actions[0].do, 'potion');
 
 r = P('PT 14 mains maths 72 physics 58 chemistry 66');
-assert.deepEqual(r.actions[0], { do: 'marks', pt: 14, kind: 'mains', m: 72, p: 58, c: 66 });
-assert.equal(P('PTA-13 advanced maths 40 physics 31 chem 52').actions[0].kind, 'adv');
+assert.deepEqual(r.actions[0], { do: 'marks', paper: 'PTM-14', m: 72, p: 58, c: 66 });
+assert.equal(P('PTA-13 advanced maths 40 physics 31 chem 52').actions[0].paper, 'PTA-13');
+assert.equal(P('GTM 3 maths 80 physics 61 chem 70').actions[0].paper, 'GTM-3');
+assert.equal(P('rptm-2 maths 55 physics 60 chemistry 72').actions[0].paper, 'RPTM-2');
 
 r = P('add a to-do revise wave optics tomorrow');
 assert.equal(r.actions[0].type, 'todo'); assert.equal(r.actions[0].text, 'Revise wave optics'); assert.equal(r.actions[0].due, '2026-11-03');

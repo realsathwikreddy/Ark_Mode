@@ -56,6 +56,54 @@ export function seedPTs() {
   });
 }
 
+// ---------- Phase-II revision (from 7 Dec 2026) ----------
+// Each revision week: GTM on Wed (full syllabus), RPTM on Sat (that week's block), GTM on Sun.
+// The Advanced paper (RPTA) is skipped: Sathwik isn't writing JEE Advanced.
+// n continues the PT numbering so bosses keep working: revision weeks are 19–23, the GTM sprint is 24.
+const REVISION = [
+  ['2026-12-07', ['Indefinite integration', 'Definite integration', 'Vectors & 3D'], ['EM waves', 'Wave optics', 'Ray optics', 'Dual nature', 'Atomic structure', 'Nuclear physics'], ['Mole concept', 'Redox', 'Nomenclature', 'GOC', 'Hydrocarbons', 'POC']],
+  ['2026-12-14', ['Application of derivatives', 'Conic sections', 'Trigonometry', 'Complex numbers'], ['Electrostatics', 'Capacitance', 'Current electricity', 'Kinematics', 'Laws of motion', 'Circular motion', 'Semiconductors'], ['Electrochemistry', 'Atomic structure', 'd & f block', 'Coordination compounds', 'Salt analysis']],
+  ['2026-12-21', ['Differential equations', 'Areas', 'Quadratic equations', 'Sequences & series', 'Matrices & determinants'], ['Magnetism', 'EMI', 'AC', 'Work & energy', 'Centre of mass', 'Momentum & collisions'], ['Chemical equilibrium', 'Ionic equilibrium', 'Carboxylic acids & derivatives', 'Amines', 'Biomolecules']],
+  ['2026-12-28', ['Functions', 'Inverse trig functions', 'Limits, continuity & derivatives', 'Straight lines', 'Circles'], ['Rotational mechanics', 'Gravitation', 'SHM', 'Waves'], ['Liquid solutions', 'Chemical kinetics', 'Periodic classification', 'Chemical bonding', 'p-block (basic)']],
+  ['2027-01-04', ['Binomial theorem', 'Permutations & combinations', 'Probability & statistics', 'Sets & relations'], ['Calorimetry & thermal expansion', 'KTG', 'Thermodynamics', 'Heat transfer', 'Fluids', 'Elasticity', 'Experiments'], ['Thermodynamics & thermochemistry', 'Alkyl & aryl halides', 'Alcohols, phenols & ethers', 'Aldehydes & ketones']],
+];
+const FULL = { m: ['Full syllabus'], p: ['Full syllabus'], c: ['Full syllabus'] };
+const mainsPaper = (id, name, date, series) => ({ id, kind: 'mains', series, name, date, scores: emptyScores(), max: { m: 100, p: 100, c: 100 }, rank: '', note: '', mistakes: [] });
+
+export function seedRevision() {
+  const weeks = REVISION.map(([mon, m, p, c], i) => {
+    const w = i + 1;
+    return {
+      id: `rw${w}`, n: 18 + w, label: `Revision week ${w}`, short: `RW-${w}`,
+      teach: [mon, addDays(mon, 6)],
+      syllabus: { m, p, c },
+      boss: { start: mon, end: addDays(mon, 5) }, // the week's boss falls on the RPTM
+      papers: [
+        mainsPaper(`gtm${2 * w - 1}`, `GTM-${2 * w - 1}`, addDays(mon, 2), 'gtm'),
+        mainsPaper(`rptm${w}`, `RPTM-${w}`, addDays(mon, 5), 'rptm'),
+        mainsPaper(`gtm${2 * w}`, `GTM-${2 * w}`, addDays(mon, 6), 'gtm'),
+      ],
+    };
+  });
+  const sprint = {
+    id: 'gtm-sprint', n: 24, label: 'GTM sprint', short: 'Sprint',
+    teach: ['2027-01-11', '2027-01-27'],
+    syllabus: FULL,
+    boss: { start: '2027-01-11', end: '2027-01-27', scale: 2.5, name: 'The Final Examiner' },
+    papers: Array.from({ length: 17 }, (_, i) => mainsPaper(`gtm${11 + i}`, `GTM-${11 + i}`, addDays('2027-01-11', i), 'gtm')),
+  };
+  return [...weeks, sprint];
+}
+
+// How a PT or revision block is named on screen.
+export const ptLabel = (pt) => pt?.label || `PT-${pt?.n}`;
+export const ptShort = (pt) => pt?.short || `PT-${pt?.n}`;
+export const labelForN = (n) => (n >= 19 && n <= 23 ? `Revision week ${n - 18}` : n === 24 ? 'GTM sprint' : `PT-${n}`);
+// Which kind of paper: PTM, GTM, RPTM or an old Advanced paper.
+export const seriesOf = (p) => p.series || (p.kind === 'adv' ? 'pta' : /^GTM/i.test(p.name) ? 'gtm' : /^RPTM/i.test(p.name) ? 'rptm' : 'ptm');
+// Short label for a chart's x-axis: PTM-14 → 14, GTM-3 → G3, RPTM-2 → R2.
+export const axisLabel = (p) => { const m = String(p.name).match(/(\d+)\s*$/); const k = seriesOf(p); return `${k === 'gtm' ? 'G' : k === 'rptm' ? 'R' : k === 'pta' ? 'A' : ''}${m ? m[1] : '?'}`; };
+
 export function allChapters(pts, subj) {
   const set = new Set();
   pts.forEach((pt) => (pt.syllabus[subj] || []).forEach((c) => set.add(c)));

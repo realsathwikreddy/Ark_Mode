@@ -290,6 +290,7 @@ export function bossMaxHp(lvl) {
   return 765 + 40 * (Math.max(1, lvl) - 1);
 }
 export function bossWindow(pt) {
+  if (pt.boss?.start) return { start: pt.boss.start, end: pt.boss.end };
   const m = pt.papers.find((p) => p.kind === 'mains') || pt.papers[0];
   if (!m?.date) return null;
   return { start: addDays(m.date, -5), end: m.date };

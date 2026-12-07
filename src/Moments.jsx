@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import * as S from './store.js';
+import { labelForN } from './seed.js';
 import { BossArt } from './bosses.jsx';
 import { burst } from './fx.js';
 import { scramble } from './dust.js';
@@ -86,7 +87,7 @@ function BossDown({ m, close }) {
     <div class="moment" role="dialog" aria-label={`${m.name} defeated`}>
       <div ref={ref}><BossArt n={m.n} class="shatter" /></div>
       <h2>{m.name} defeated</h2>
-      <p>PT-{m.n}'s boss is down before the paper.</p>
+      <p>{labelForN(m.n)}'s boss is down before the paper.</p>
       <div class="moment-gain"><span class="xp">+{m.exp} XP</span><span class="gp">+{m.gp} gold</span></div>
       <button class="btn" onClick={close}>Claim</button>
     </div>
@@ -109,7 +110,7 @@ function BossArrive({ m, close }) {
     <div class="moment" role="dialog" aria-label={`${m.name} arrives`}>
       <BossArt n={m.n} class="arrive" />
       <h2>{m.name}</h2>
-      <p>PT-{m.n}'s boss has {m.maxHp} health. Every task you finish hits it. Every daily you miss lets it hit back. Beat it by {fmtDate(m.end, true)}.</p>
+      <p>{labelForN(m.n)}'s boss has {m.maxHp} health. Every task you finish hits it. Every daily you miss lets it hit back. Beat it by {fmtDate(m.end, true)}.</p>
       <button class="btn" onClick={close}>Fight</button>
     </div>
   );
@@ -148,7 +149,7 @@ export function BossCard({ state }) {
         <BossArt n={next ? next.pt.n : last ? last.n : 13} class="dim" />
         <div class="boss-info">
           <div class="boss-k">{last ? `${last.name} ${last.status === 'defeated' ? 'defeated' : 'escaped'}` : 'No boss right now'}</div>
-          <div class="boss-n">{next ? `PT-${next.pt.n} boss arrives ${fmtDate(next.w.start, true)}` : 'No more PT bosses scheduled'}</div>
+          <div class="boss-n">{next ? `${labelForN(next.pt.n)} boss arrives ${fmtDate(next.w.start, true)}` : 'No more bosses scheduled'}</div>
         </div>
       </section>
     );
@@ -159,7 +160,7 @@ export function BossCard({ state }) {
     <section class={`boss ${recent && fx.amount > 0 ? 'hit' : ''}`} key={`b${hitKey}`}>
       <BossArt n={b.n} />
       <div class="boss-info">
-        <div class="boss-k">This week's boss, PT-{b.n}</div>
+        <div class="boss-k">{b.n === 24 ? 'Final boss, GTM sprint' : `This week's boss, ${labelForN(b.n)}`}</div>
         <div class="boss-n">{b.name}</div>
         <div class="rail"><div class="fill bhp" style={`width:${(b.hp / b.maxHp) * 100}%`} /></div>
         <div class="boss-m"><span>{b.hp} / {b.maxHp} HP</span><span>{daysLeft <= 0 ? 'Last day' : `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left`}</span></div>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Preferences } from '@capacitor/preferences';
 import * as E from './engine.js';
-import { seedPTs, seedBacklog, seedTasks, seedRewards } from './seed.js';
+import { seedRevision, labelForN, ptLabel, seedPTs, seedBacklog, seedTasks, seedRewards } from './seed.js';
 import { bossFor } from './bosses.jsx';
 import { ACHIEVEMENTS, newlyEarned } from './achievements.js';
 import { sfx, setSoundEnabled } from './sfx.js';
@@ -28,7 +28,7 @@ export const today = () => E.dayKey(now(), state?.settings?.dayStart ?? 3);
 const emptyTargets = () => ({ mains: { m: null, p: null, c: null }, adv: { m: null, p: null, c: null } });
 const DEFAULT_SETTINGS = {
   name: 'Sathwik', dayStart: 3, restMode: false, reminders: true, reminderTime: '22:00',
-  examDate: '2027-01-22', examName: 'JEE Main, session 1', focusMinutes: 50, breakMinutes: 10,
+  examDate: '2027-01-28', examName: 'JEE Main, session 1', focusMinutes: 50, breakMinutes: 10,
   sound: true, haptics: true, targets: emptyTargets(), theme: 'neon',
   lock: { enabled: false, pinHash: null, bio: false },
   screen: { enabled: false, limits: [] },
@@ -49,7 +49,7 @@ function initialState() {
     settings: { ...DEFAULT_SETTINGS, targets: emptyTargets() },
     tasks: seedTasks(t),
     rewards: seedRewards(),
-    pts: seedPTs(),
+    pts: [...seedPTs(), ...seedRevision()],
     backlog: seedBacklog(),
     focus: { running: null, sessions: [] },
     history: {},
@@ -71,6 +71,13 @@ function initialState() {
 }
 
 // Older saves don't have the new fields; fill them in without touching what's there.
+// Adds the Phase-II revision weeks and GTM sprint once. Old PTs and every score stay forever.
+function withRevision(pts) {
+  const have = new Set(pts.map((p) => p.id));
+  const add = seedRevision().filter((p) => !have.has(p.id));
+  return add.length ? [...pts, ...add] : pts;
+}
+
 function migrate(saved) {
   const base = initialState();
   return {
@@ -78,6 +85,7 @@ function migrate(saved) {
     ...saved,
     settings: {
       ...DEFAULT_SETTINGS, ...(saved.settings || {}),
+      ...(saved.settings?.examDate === '2027-01-22' ? { examDate: '2027-01-28' } : {}), // Phase-I moved to 28–30 Jan
       targets: { ...emptyTargets(), ...(saved.settings?.targets || {}) },
       lock: { ...DEFAULT_SETTINGS.lock, ...(saved.settings?.lock || {}) },
       screen: { ...DEFAULT_SETTINGS.screen, ...(saved.settings?.screen || {}) },
@@ -86,6 +94,7 @@ function migrate(saved) {
       gemini: { ...DEFAULT_SETTINGS.gemini, ...(saved.settings?.gemini || {}) },
     },
     radar: { ...emptyRadar(), ...(saved.radar || {}) },
+    pts: withRevision(saved.pts || base.pts),
     plan: saved.plan || [],
     reminders: (saved.reminders || []).filter((r) => r.at > Date.now() - 86400000),
     planDone: saved.planDone || {},
@@ -306,9 +315,10 @@ function ensureBoss(s, t) {
     const pt = E.bossPTFor(next.pts, t, fought);
     if (pt && !(cur && cur.n === pt.n)) {
       const w = E.bossWindow(pt);
-      const maxHp = E.bossMaxHp(next.user.lvl);
-      next = { ...next, boss: { n: pt.n, name: bossFor(pt.n).name, maxHp, hp: maxHp, start: w.start, end: w.end, status: 'active', hitsOnYou: 0, dealt: 0, tough: true } };
-      next = enqueue(next, { kind: 'bossArrive', n: pt.n, name: bossFor(pt.n).name, maxHp, end: w.end });
+      const maxHp = Math.round(E.bossMaxHp(next.user.lvl) * (pt.boss?.scale || 1));
+      const bname = pt.boss?.name || bossFor(pt.n).name;
+      next = { ...next, boss: { n: pt.n, name: bname, maxHp, hp: maxHp, start: w.start, end: w.end, status: 'active', hitsOnYou: 0, dealt: 0, tough: true } };
+      next = enqueue(next, { kind: 'bossArrive', n: pt.n, name: bname, maxHp, end: w.end });
     }
   }
   return next;
@@ -557,7 +567,7 @@ export function addPaper(ptId, kind) {
       const last = pt.papers[pt.papers.length - 1];
       return {
         ...pt,
-        papers: [...pt.papers, { id: uid(), kind, name: kind === 'mains' ? 'Extra Mains paper' : 'Extra Advanced paper', date: last?.date || today(), scores: { m: null, p: null, c: null }, max: kind === 'mains' ? { m: 100, p: 100, c: 100 } : { m: null, p: null, c: null }, rank: '', note: '', mistakes: [] }],
+        papers: [...pt.papers, { id: uid(), kind, extra: true, name: kind === 'mains' ? 'Extra Mains paper' : 'Extra Advanced paper', date: last?.date || today(), scores: { m: null, p: null, c: null }, max: kind === 'mains' ? { m: 100, p: 100, c: 100 } : { m: null, p: null, c: null }, rank: '', note: '', mistakes: [] }],
       };
     }),
   }));
@@ -885,7 +895,7 @@ export async function planWithClaude(day, { from, to, focus }) {
   const dayName = E.parseKey(day).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' });
   const backlog = s.backlog.filter((b) => !Object.values(b.stages).every(Boolean)).map((b) => `${b.chapter} (${['m', 'p', 'c'].indexOf(b.subj) >= 0 ? { m: 'Maths', p: 'Physics', c: 'Chemistry' }[b.subj] : ''}; done: ${Object.entries(b.stages).filter(([, v]) => v).map(([k]) => k).join(', ') || 'nothing'})`).join('; ');
   const pt = s.pts.find((p) => p.papers.some((x) => x.date >= day));
-  const ptLine = pt ? `Next part test PT-${pt.n} on ${pt.papers[0].date}. Syllabus: Maths ${pt.syllabus.m.join(', ')}; Physics ${pt.syllabus.p.join(', ')}; Chemistry ${pt.syllabus.c.join(', ')}.` : '';
+  const ptLine = pt ? `Next test block ${ptLabel(pt)} (next paper ${pt.papers.find((x) => x.date >= day)?.name} on ${pt.papers.find((x) => x.date >= day)?.date}). Syllabus: Maths ${pt.syllabus.m.join(', ')}; Physics ${pt.syllabus.p.join(', ')}; Chemistry ${pt.syllabus.c.join(', ')}.` : '';
   const weak = {};
   s.pts.forEach((p) => p.papers.forEach((x) => x.mistakes.forEach((m) => { weak[m.chapter] = (weak[m.chapter] || 0) + (Number(m.marks) || 0); })));
   const weakLine = Object.entries(weak).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([c, m]) => `${c} (-${m})`).join(', ');
@@ -931,7 +941,7 @@ function arkContext() {
   const b = s.boss?.status === 'active' ? s.boss : null;
   const rem = (s.reminders || []).filter((r) => r.at > nowMs).sort((a, z) => a.at - z.at);
   const days = s.settings.examDate ? E.daysBetween(t, s.settings.examDate) : null;
-  const nextPaper = s.pts.flatMap((pt) => pt.papers.map((p) => ({ ...p, n: pt.n }))).filter((p) => p.date >= t).sort((a, z) => a.date.localeCompare(z.date))[0];
+  const nextPaper = s.pts.flatMap((pt) => pt.papers.filter((p) => p.kind === 'mains').map((p) => ({ ...p, n: pt.n, block: ptLabel(pt) }))).filter((p) => p.date >= t).sort((a, z) => a.date.localeCompare(z.date))[0];
   const answers = {
     next: cur ? `Right now: ${cur.title}, until ${hm(cur.end)}.${next ? ` Then ${next.title} at ${hm(next.start)}.` : ''}` : next ? `Next up: ${next.title} at ${hm(next.start)}.` : `Nothing else planned today.${left.length ? ` You have ${left.length} ${left.length === 1 ? 'daily' : 'dailies'} left.` : ''}`,
     health: `You're at ${Math.round(s.user.hp)} out of ${E.MAX_HP} health.${s.user.hp < 20 ? ' That’s low. A potion costs 25 gold.' : ''}`,
@@ -961,7 +971,7 @@ Actions (use only these, with exactly these fields):
 {"do":"delete_block","block":"title of existing block"}
 {"do":"focus","minutes":50,"label":"what","subj":"m"|"p"|"c"|null}
 {"do":"stop_focus"}
-{"do":"marks","pt":14,"kind":"mains"|"adv","m":72,"p":58,"c":66}   (omit subjects not given)
+{"do":"marks","paper":"GTM-3"|"RPTM-2"|"PTM-14","m":72,"p":58,"c":66}   (paper name as he says it; omit subjects not given)
 {"do":"potion"}
 {"do":"open","screen":"home"|"tasks"|"study"|"tests"|"store"|"you"|"radar"}
 Rules: "in 20 minutes" means now plus 20 minutes. A bare hour like "at 7" means the next 7 o'clock that hasn't passed (use sense: "wake me at 6" is morning). The app day resets at 3 AM. If he only asks a question, answer it in "say" from the data with no actions. If something is unclear, ask a short question in "say" with no actions. Never invent tasks or marks he didn't mention. You are not a general chatbot: for unrelated questions, give a one-line answer.`;
@@ -981,7 +991,7 @@ function arkData(c) {
     `Plan today: ${plan(c.today)}. Plan tomorrow: ${plan(tomorrow)}.`,
     `Reminders: ${c.rem.map((r) => `${r.text} at ${localIso(new Date(r.at))}`).join('; ') || 'none'}.`,
     `Focus timer: ${s.focus.running ? `running, ${s.focus.running.minutes} min ${s.focus.running.kind}` : 'off'}. Default focus length ${s.settings.focusMinutes} min.`,
-    c.nextPaper ? `Next paper: ${c.nextPaper.name} (PT-${c.nextPaper.n}) on ${c.nextPaper.date}.` : '',
+    c.nextPaper ? `Next paper: ${c.nextPaper.name} (${c.nextPaper.block}) on ${c.nextPaper.date}.` : '',
     s.settings.examDate ? `${s.settings.examName}: ${s.settings.examDate}.` : '',
   ].filter(Boolean).join('\n');
 }
@@ -1060,10 +1070,17 @@ function arkDo(a, c) {
       return { ok: true, msg: 'Timer stopped' };
     }
     case 'marks': {
-      const pt = state.pts.find((p) => p.n === Number(a.pt));
-      const kind = a.kind === 'adv' ? 'adv' : 'mains';
-      const paper = pt?.papers.find((p) => p.kind === kind);
-      if (!paper) return { ok: false, msg: `I couldn’t find PT-${a.pt}.` };
+      const norm = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      let pt = null, paper = null;
+      if (a.paper) {
+        const want = norm(a.paper);
+        for (const x of state.pts) { const hit = x.papers.find((p) => norm(p.name) === want); if (hit) { pt = x; paper = hit; break; } }
+      }
+      if (!paper && a.pt != null) {
+        pt = state.pts.find((p) => p.n === Number(a.pt));
+        paper = pt?.papers.find((p) => p.kind === (a.kind === 'adv' ? 'adv' : 'mains'));
+      }
+      if (!paper) return { ok: false, msg: `I couldn’t find ${a.paper || `PT-${a.pt}`}.` };
       const scores = { ...paper.scores };
       ['m', 'p', 'c'].forEach((k) => { const v = Number(a[k]); if (a[k] != null && Number.isFinite(v)) scores[k] = v; });
       updatePaper(pt.id, paper.id, { scores });
