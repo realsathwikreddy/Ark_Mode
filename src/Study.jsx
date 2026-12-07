@@ -5,6 +5,7 @@ import { Icon, Sheet } from './ui.jsx';
 import { scheduleFocusEnd, haptic } from './native.js';
 import { sfx } from './sfx.js';
 import { Planner } from './Planner.jsx';
+import { TimeDial } from './Dial.jsx';
 
 const SUBTABS = [{ key: 'plan', name: 'Plan' }, { key: 'focus', name: 'Focus' }, { key: 'backlog', name: 'Backlog' }];
 
@@ -33,6 +34,8 @@ function Focus({ state }) {
   const run = state.focus.running;
   const [, tick] = useState(0);
   const [mins, setMins] = useState(state.settings.focusMinutes || 50);
+  const [brkMins, setBrkMins] = useState(state.settings.breakMinutes || 10);
+  const [mode, setMode] = useState('focus'); // which length the dial is setting
   const [subj, setSubj] = useState('m');
 
   useEffect(() => {
@@ -67,7 +70,9 @@ function Focus({ state }) {
     scheduleFocusEnd({ start: Date.now(), minutes: mins, kind: 'focus' });
   };
   const brk = () => {
-    const b = state.settings.breakMinutes || 10;
+    const b = brkMins;
+    sfx.tick(); haptic('light');
+    S.setSetting('breakMinutes', b);
     S.startBreak(b);
     scheduleFocusEnd({ start: Date.now(), minutes: b, kind: 'break' });
   };
@@ -75,28 +80,41 @@ function Focus({ state }) {
   return (
     <div class="section">
       <div class="card timer">
-        <div class="ring">
-          <svg viewBox="0 0 220 220" width="220" height="220" aria-hidden="true">
-            <circle cx="110" cy="110" r={R} fill="none" stroke="rgba(255,255,255,.06)" stroke-width="5" />
-            <circle class="arc" cx="110" cy="110" r={R} fill="none" stroke={ringColor} stroke-width="5" stroke-linecap="round" stroke-dasharray={C} stroke-dashoffset={C * (1 - frac)} style={`transition:stroke-dashoffset 1s linear;--ring:${ringColor}`} />
-          </svg>
-          <div>
-            <div class="timer-face">{String(mm).padStart(2, '0')}:{String(ss).padStart(2, '0')}</div>
-            <div class="small muted" style="margin-top:6px">{run ? (run.kind === 'break' ? 'Break' : run.label) : 'Ready'}</div>
+        {run ? (
+          <div class="ring">
+            <svg viewBox="0 0 220 220" width="220" height="220" aria-hidden="true">
+              <circle cx="110" cy="110" r={R} fill="none" stroke="rgba(255,255,255,.06)" stroke-width="5" />
+              <circle class="arc" cx="110" cy="110" r={R} fill="none" stroke={ringColor} stroke-width="5" stroke-linecap="round" stroke-dasharray={C} stroke-dashoffset={C * (1 - frac)} style={`transition:stroke-dashoffset 1s linear;--ring:${ringColor}`} />
+            </svg>
+            <div>
+              <div class="timer-face">{mm >= 60 ? `${Math.floor(mm / 60)}:${String(mm % 60).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`}</div>
+              <div class="small muted" style="margin-top:6px">{run.kind === 'break' ? 'Break' : run.label}</div>
+            </div>
           </div>
-        </div>
+        ) : (
+          <>
+            <div class="dial-mode">
+              <button class={mode === 'focus' ? 'on' : ''} onClick={() => setMode('focus')}>Focus <b>{mins}m</b></button>
+              <button class={mode === 'break' ? 'on brk' : ''} onClick={() => setMode('break')}>Break <b>{brkMins}m</b></button>
+            </div>
+            {mode === 'focus'
+              ? <TimeDial key="f" value={mins} onChange={setMins} min={5} max={180} color={`var(--s-${subj})`} label="Focus length" />
+              : <TimeDial key="b" value={brkMins} onChange={setBrkMins} min={1} max={60} color="var(--xp)" label="Break length" />}
+            <p class="small muted dial-hint">Wind the knob round. One turn is an hour.</p>
+          </>
+        )}
 
         {!run && (
           <>
-            <div class="chips" style="justify-content:center;margin:10px 0">
-              {SUBJECTS.map((s) => <button key={s.key} class={`chip ${subj === s.key ? 'on' : ''}`} onClick={() => setSubj(s.key)}>{s.name}</button>)}
-            </div>
-            <div class="chips" style="justify-content:center;margin-bottom:14px">
-              {[25, 50, 90].map((m) => <button key={m} class={`chip ${mins === m ? 'on' : ''}`} onClick={() => setMins(m)}>{m} min</button>)}
-            </div>
-            <div class="row" style="justify-content:center">
-              <button class="btn" onClick={start}>Start focus</button>
-              <button class="btn ghost" onClick={brk}>Take a break</button>
+            {mode === 'focus' && (
+              <div class="chips" style="justify-content:center;margin:6px 0 14px">
+                {SUBJECTS.map((s) => <button key={s.key} class={`chip ${subj === s.key ? 'on' : ''}`} onClick={() => setSubj(s.key)}>{s.name}</button>)}
+              </div>
+            )}
+            <div class="row" style="justify-content:center;margin-top:4px">
+              {mode === 'focus'
+                ? <button class="btn" onClick={start}>Start {mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60 ? `${mins % 60}m ` : ''}` : `${mins} min `}focus</button>
+                : <button class="btn" onClick={brk}>Start {brkMins} min break</button>}
             </div>
           </>
         )}
